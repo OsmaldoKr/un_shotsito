@@ -2,322 +2,222 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Layers3,
-  Dices,
-  Plus,
-  Zap,
-  Flame,
-  Moon,
-  Heart,
-  Music2,
-  Sun,
-  LayoutGrid,
-  SlidersHorizontal,
-  Search,
-  Pencil,
-  Trash2,
-  ArrowUp,
-  ArrowDown,
-  Eye,
-  Monitor,
-  LogOut,
-  X,
-  Check,
-  ChevronRight,
-  CopyPlus,
+  ArrowDown, ArrowUp, Check, CopyPlus, Dices, Eye, Flame, Heart,
+  Layers3, LayoutGrid, LogOut, Monitor, Moon, Music2, Pencil,
+  Plus, Search, Sun, Trash2, X, Zap,
 } from "lucide-react";
-import { db, incompleto, leer, guardar } from "./catalogo";
+
+import { db, guardar, incompleto, leer } from "./catalogo";
 import type {
-  Catalogo,
-  Categoria,
-  Consigna,
-  Tipo,
-  Datos,
-  Accion,
+  Accion, Catalogo, Categoria, Consigna, Datos, Tipo,
 } from "./catalogo";
 import "./style.css";
 
-const icons = [Sun, Zap, Moon, Flame, Heart, Music2, Layers3];
-const nombres = [
-  "Shots ligeros",
-  "Shots picantes",
-  "Shots nocturnos",
-  "Shots calientes",
-  "Shots en pareja",
-  "Shots de bar",
-  "Shots para confesar",
-];
-function Insignia({ nombre }: { nombre: string }) {
-  const i = nombres.indexOf(nombre),
-    Icon = icons[i] || Layers3;
-  return (
-    <span className={"insignia tono" + i}>
-      <Icon size={19} />
-    </span>
-  );
+const GENERAL = "general";
+
+const iconos: Record<string, typeof Sun> = {
+  "Shots ligeros": Sun,
+  "Shots picantes": Zap,
+  "Shots nocturnos": Moon,
+  "Shots calientes": Flame,
+  "Shots en pareja": Heart,
+  "Shots de bar": Music2,
+  "Shots para confesar": Layers3,
+};
+
+const etiquetas: Record<Tipo, { singular: string; plural: string }> = {
+  reto: { singular: "reto", plural: "Retos" },
+  castigo: { singular: "castigo", plural: "Castigos" },
+  especial: { singular: "reto especial", plural: "Retos especiales" },
+};
+
+type Estado = "todos" | "activos" | "inactivos";
+
+type Editor =
+  | { clase: "categoria" | "borrar_categoria"; obj: Categoria }
+  | { clase: "consigna" | "borrar_consigna"; obj: Consigna };
+
+type GuardarCambio = (accion: Accion, datos: Datos) => Promise<void>;
+
+function normalizar(texto: string) {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es").trim();
 }
-function muestra(texto: string) {
-  let i = 0;
-  return texto
-    .replace(/\bname\b/gi, () => (i++ % 2 ? "Luis" : "Ana"))
+
+function cantidad(n: number, singular: string) {
+  return `${n} ${singular}${n === 1 ? "" : "s"}`;
+}
+
+function mensajeError(error: unknown) {
+  if (typeof error === "object" && error !== null) {
+    if ("code" in error && error.code === "23505") {
+      return "Ya existe un registro con esos datos.";
+    }
+    if ("message" in error && typeof error.message === "string") {
+      return error.message;
+    }
+  }
+  return "No se pudo completar la operación.";
+}
+
+function vistaPrevia(texto: string) {
+  let indice = 0;
+  return texto.replace(/\bname\b/gi, () => indice++ % 2 ? "Luis" : "Ana")
     .replaceAll("{jugador}", "Ana")
     .replaceAll("{otroJugador}", "Luis");
 }
-function cantidad(n: number, palabra: string) {
-  return n + " " + palabra + (n === 1 ? "" : "s");
-}
+
 function Marca() {
-  return (
-    <span className="marca">
-      <i>
-        <Dices size={24} />
-      </i>
-      UnShotsito<span className="punto">.</span>
-    </span>
-  );
+  return <strong className="marca"><Dices /> UnShotsito<span>.</span></strong>;
 }
-function errorTexto(e: unknown) {
-  const err = e as { message?: string; code?: string };
-  return err.code === "23505"
-    ? "Ya existe una categoría con ese nombre."
-    : err.message || "No se pudo completar la operación.";
-}
-function Modal({
-  titulo,
-  children,
-  cerrar,
-  busy,
-}: {
+
+function Modal({ titulo, cerrar, busy, children }: {
   titulo: string;
-  children: ReactNode;
   cerrar: () => void;
   busy: boolean;
+  children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+
   useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
+    const dialogo = ref.current;
+    dialogo?.showModal();
+    return () => dialogo?.close();
   }, []);
+
   return (
-    <dialog
-      aria-label={titulo}
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) cerrar();
-      }}
-    >
-      <header>
-        <h2>{titulo}</h2>
-        <button
-          className="icon"
-          aria-label="Cerrar"
-          disabled={busy}
-          onClick={cerrar}
-        >
-          <X />
+    <dialog ref={ref} aria-labelledby="titulo-editor" onCancel={(evento) => {
+      evento.preventDefault();
+      if (!busy) cerrar();
+    }}>
+      <header className="fila">
+        <h2 id="titulo-editor">{titulo}</h2>
+        <button type="button" aria-label="Cerrar" disabled={busy} onClick={cerrar}>
+          <X size={18} />
         </button>
       </header>
       {children}
     </dialog>
   );
 }
-type Editor =
-  | { clase: "categoria"; obj: Categoria }
-  | { clase: "consigna"; obj: Consigna }
-  | { clase: "borrar_categoria"; obj: Categoria }
-  | { clase: "borrar_consigna"; obj: Consigna };
-function Formulario({
-  editor,
-  c,
-  busy,
-  onSave,
-  cerrar,
-  error,
-}: {
+
+function Formulario({ editor, catalogo, busy, error, guardarCambio, cerrar }: {
   editor: Editor;
-  c: Catalogo;
+  catalogo: Catalogo;
   busy: boolean;
-  onSave: (a: Accion, d: Datos) => void;
-  cerrar: () => void;
   error: string;
+  guardarCambio: GuardarCambio;
+  cerrar: () => void;
 }) {
-  const obj = editor.obj,
-    cat = "nombre" in obj,
-    borrar = editor.clase.startsWith("borrar");
-  const [texto, T] = useState(cat ? obj.nombre : obj.texto),
-    [activo, A] = useState(obj.activo),
-    [dest, D] = useState(cat ? "" : obj.categoria);
-  const [turnos, setTurnos] = useState(!cat ? (obj.turnos ?? 3) : 3);
+  const obj = editor.obj;
+  const esCategoria = "nombre" in obj;
+  const borrar = editor.clase.startsWith("borrar");
+  const [texto, setTexto] = useState(esCategoria ? obj.nombre : obj.texto);
+  const [activo, setActivo] = useState(obj.activo);
+  const [destino, setDestino] = useState(esCategoria ? "" : obj.categoria);
+  const [turnos, setTurnos] = useState(String(esCategoria ? 3 : obj.turnos ?? 3));
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const existe = (cat ? c.categorias : c.consignas).some(
-    (x) => x.id === obj.id,
-  );
-  const sustantivo = cat ? "categoría" : obj.tipo;
-  const titulo =
-    (borrar ? "Eliminar " : existe ? "Editar " : cat ? "Nueva " : "Agregar ") +
-    sustantivo;
-  const insert = (token: string) => {
-    const el = textarea.current!;
-    const inicio = el.selectionStart,
-      fin = el.selectionEnd;
-    const next = texto.slice(0, inicio) + token + texto.slice(fin);
-    if (next.length > 600) return;
-    T(next);
+  const registros = esCategoria ? catalogo.categorias : catalogo.consignas;
+  const existe = registros.some((item) => item.id === obj.id);
+  const nombre = esCategoria ? "categoría" : etiquetas[obj.tipo].singular;
+  const titulo = `${borrar ? "Eliminar" : existe ? "Editar" : "Agregar"} ${nombre}`;
+  const vinculadas = catalogo.consignas.filter((item) => item.categoria === obj.id);
+
+  function insertar(token: string) {
+    const campo = textarea.current;
+    if (!campo) return;
+    const inicio = campo.selectionStart;
+    const siguiente = texto.slice(0, inicio) + token + texto.slice(campo.selectionEnd);
+    if (siguiente.length > 600) return;
+    setTexto(siguiente);
     requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(inicio + token.length, inicio + token.length);
+      campo.focus();
+      campo.setSelectionRange(inicio + token.length, inicio + token.length);
     });
-  };
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  }
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
     if (busy) return;
     if (borrar) {
-      onSave(editor.clase, { id: obj.id });
-      return;
-    }
-    if (!texto.trim()) return;
-    onSave(
-      editor.clase,
-      cat
+      void guardarCambio(editor.clase, { id: obj.id });
+    } else if (texto.trim()) {
+      void guardarCambio(editor.clase, esCategoria
         ? { ...obj, nombre: texto.trim(), activo }
         : {
-            ...obj,
-            texto: texto.trim(),
-            activo,
-            categoria: dest,
-            turnos: obj.tipo === "especial" ? turnos : null,
-          },
-    );
+            ...obj, texto: texto.trim(), categoria: destino, activo,
+            turnos: obj.tipo === "especial" ? Number(turnos) : null,
+          });
+    }
   }
-  const relacionados = c.consignas.filter((i) => i.categoria === obj.id);
+
   return (
     <Modal titulo={titulo} busy={busy} cerrar={cerrar}>
-      <form onSubmit={submit}>
+      <form onSubmit={enviar}>
         {borrar ? (
           <p>
-            {cat
-              ? "Se eliminará «" +
-                obj.nombre +
-                "» con " +
-                cantidad(
-                  relacionados.filter((x) => x.tipo === "reto").length,
-                  "reto",
-                ) +
-                " y " +
-                cantidad(
-                  relacionados.filter((x) => x.tipo === "castigo").length,
-                  "castigo",
-                ) +
-                "."
-              : "Se eliminará «" + obj.texto + "»."}{" "}
-            Esta acción es definitiva.
+            Se eliminará «{texto}».
+            {esCategoria && ` También se eliminarán las consignas vinculadas (${vinculadas.length}).`}
+            {" "}Esta acción es definitiva.
           </p>
         ) : (
-          <>
-            {cat ? (
-              <label>
-                Nombre de la categoría
-                <input
-                  autoFocus
-                  required
-                  maxLength={60}
-                  value={texto}
-                  onChange={(e) => T(e.target.value)}
-                />
+          <fieldset disabled={busy}>
+            {esCategoria ? (
+              <label>Nombre de la categoría
+                <input autoFocus required maxLength={60} value={texto}
+                  onChange={(e) => setTexto(e.target.value)} />
               </label>
             ) : (
               <>
-                {obj.tipo !== "especial" && (
-                  <label>
-                    Categoría
-                    <select value={dest} onChange={(e) => D(e.target.value)}>
-                      {obj.tipo === "castigo" && (
-                        <option value="general">General</option>
+                {obj.tipo === "especial" ? (
+                  <label>Duración en turnos
+                    <input type="number" required min={1} step={1} value={turnos}
+                      onChange={(e) => setTurnos(e.target.value)} />
+                  </label>
+                ) : (
+                  <label>Categoría
+                    <select value={destino} onChange={(e) => setDestino(e.target.value)}>
+                      {obj.tipo === "castigo" && <option value={GENERAL}>General</option>}
+                      {catalogo.categorias.map((cat) =>
+                        <option key={cat.id} value={cat.id}>{cat.nombre}</option>
                       )}
-                      {c.categorias.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.nombre}
-                        </option>
-                      ))}
                     </select>
                   </label>
                 )}
-                {obj.tipo === "especial" && (
-                  <label>
-                    Duración en turnos
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      step="1"
-                      value={turnos || ""}
-                      onChange={(e) => setTurnos(Number(e.target.value))}
-                    />
-                  </label>
-                )}
-                <label>
-                  Texto de la consigna
-                  <textarea
-                    autoFocus
-                    ref={textarea}
-                    required
-                    maxLength={600}
-                    rows={3}
-                    value={texto}
-                    onChange={(e) => T(e.target.value)}
-                  />
+                <label>Texto de la consigna
+                  <textarea autoFocus required ref={textarea} rows={4}
+                    maxLength={600} value={texto}
+                    onChange={(e) => setTexto(e.target.value)} />
                 </label>
-                <div className="tokens">
+                <div className="acciones">
                   {[
-                    ["nombre aleatorio", "name"],
-                    ["jugador actual", "{jugador}"],
-                    ["otro jugador", "{otroJugador}"],
-                  ].map(([nombre, token]) => (
-                    <button
-                      type="button"
-                      key={token}
-                      onClick={() => insert(token)}
-                    >
-                      <CopyPlus size={14} />
-                      Insertar {nombre}
+                    ["Nombre aleatorio", "name"],
+                    ["Jugador actual", "{jugador}"],
+                    ["Otro jugador", "{otroJugador}"],
+                  ].map(([label, token]) => (
+                    <button key={token} type="button" onClick={() => insertar(token)}>
+                      <CopyPlus size={14} /> {label}
                     </button>
                   ))}
                 </div>
-                <div className="vista">
-                  <small>
-                    <Eye size={14} />
-                    Vista previa
-                  </small>
-                  {muestra(texto) || "La consigna aparecerá aquí."}
+                <div className="previa">
+                  <small><Eye size={15} /> Vista previa</small>
+                  <p>{vistaPrevia(texto) || "La consigna aparecerá aquí."}</p>
                 </div>
               </>
             )}
             <label className="check">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={activo}
-                onChange={(e) => A(e.target.checked)}
-              />
-              Activo
+              <input type="checkbox" checked={activo}
+                onChange={(e) => setActivo(e.target.checked)} />
+              {esCategoria ? "Categoría activa" : "Consigna activa"}
             </label>
-          </>
+          </fieldset>
         )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <footer>
-          <button type="button" onClick={cerrar} disabled={busy}>
-            Cancelar
-          </button>
-          <button
-            className="primary"
-            disabled={busy || (!borrar && !texto.trim())}
-          >
+        {error && <p className="error" role="alert">{error}</p>}
+        <footer className="acciones">
+          <button type="button" disabled={busy} onClick={cerrar}>Cancelar</button>
+          <button className={borrar ? "peligro" : "primario"}
+            disabled={busy || (!borrar && !texto.trim())}>
             {busy ? "Guardando…" : borrar ? "Eliminar" : "Guardar"}
           </button>
         </footer>
@@ -325,513 +225,339 @@ function Formulario({
     </Modal>
   );
 }
-function Panel({
-  c,
-  setC,
-  salir,
-}: {
-  c: Catalogo;
-  setC: (c: Catalogo) => void;
-  salir?: () => void;
+
+function Panel({ catalogo, actualizar, salir }: {
+  catalogo: Catalogo;
+  actualizar: (catalogo: Catalogo) => void;
+  salir?: () => Promise<void>;
 }) {
-  const [id, S] = useState(c.categorias[0]?.id),
-    [tipo, P] = useState<Tipo>("reto"),
-    [q, Q] = useState(""),
-    [estado, F] = useState("todos");
-  const [editor, E] = useState<Editor | null>(null),
-    [busy, B] = useState(false),
-    [mensaje, M] = useState(""),
-    [error, Err] = useState("");
-  const global = id === "general";
-  const cat = global
-    ? { id: "general", nombre: "General", activo: true, orden: 0 }
-    : c.categorias.find((x) => x.id === id) || c.categorias[0];
-  const contenidos = c.consignas.filter((x) => x.categoria === cat?.id),
-    rows = contenidos.filter((x) => x.tipo === tipo);
-  const filtradas = rows.filter(
-    (x) =>
-      x.texto.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()) &&
-      (estado === "todos" || x.activo === (estado === "activos")),
-  );
-  const seleccionar = (v: string) => {
-    S(v);
-    P(v === "general" ? "especial" : "reto");
-    Q("");
-    F("todos");
-    M("");
-    Err("");
-  };
-  const abrir = (e: Editor) => {
-    Err("");
-    M("");
-    E(e);
-  };
-  const nuevo = () =>
-    abrir({
-      clase: "consigna",
-      obj: {
-        id: crypto.randomUUID(),
-        categoria: cat.id,
-        tipo,
-        texto: "",
-        activo: true,
-      },
-    });
-  async function save(a: Accion, d: Datos) {
-    if (busy) return;
-    B(true);
-    Err("");
-    M("");
+  const { categorias, consignas } = catalogo;
+  const [id, setId] = useState(categorias[0]?.id ?? GENERAL);
+  const [pestana, setPestana] = useState<Tipo>("reto");
+  const [busqueda, setBusqueda] = useState("");
+  const [estado, setEstado] = useState<Estado>("todos");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
+  const guardando = useRef(false);
+
+  const categoria = id === GENERAL ? undefined :
+    categorias.find((item) => item.id === id) ?? categorias[0];
+  const seleccion = categoria?.id ?? GENERAL;
+  const general = seleccion === GENERAL;
+  const tipos: Tipo[] = general ? ["especial", "castigo"] : ["reto", "castigo"];
+  const tipo = tipos.includes(pestana) ? pestana : tipos[0];
+  const indice = categorias.findIndex((item) => item.id === categoria?.id);
+  const contenidos = consignas.filter((item) => item.categoria === seleccion);
+  const lista = contenidos.filter((item) => item.tipo === tipo);
+  const palabras = normalizar(busqueda).split(/\s+/).filter(Boolean);
+  const filtradas = lista.filter((item) => {
+    const texto = normalizar(item.texto);
+    return palabras.every((palabra) => texto.includes(palabra)) &&
+      (estado === "todos" || item.activo === (estado === "activos"));
+  });
+
+  function limpiar() {
+    setBusqueda("");
+    setEstado("todos");
+  }
+
+  function seleccionar(valor: string) {
+    setId(valor);
+    setPestana(valor === GENERAL ? "especial" : "reto");
+    limpiar();
+    setMensaje("");
+    setError("");
+  }
+
+  function abrir(valor: Editor) {
+    setError("");
+    setMensaje("");
+    setEditor(valor);
+  }
+
+  async function guardarCambio(accion: Accion, datos: Datos) {
+    if (guardando.current) return;
+    guardando.current = true;
+    setBusy(true);
+    setError("");
+    setMensaje("");
     try {
-      const next = await guardar(c.revision, a, d);
-      setC(next);
-      if (a === "categoria") seleccionar(d.id);
-      E(null);
-      M(
-        db
-          ? "Cambios guardados en el catálogo."
-          : "Cambios guardados en este navegador.",
-      );
+      const siguiente = await guardar(catalogo.revision, accion, datos);
+      actualizar(siguiente);
+      if (accion === "categoria") seleccionar(datos.id);
+      if (accion === "borrar_categoria") seleccionar(siguiente.categorias[0]?.id ?? GENERAL);
+      setEditor(null);
+      setMensaje(db ? "Cambios guardados en el catálogo." : "Cambios guardados en este navegador.");
     } catch (e) {
-      if ((e as { code: string }).code === "40001") {
-        E(null);
+      if (typeof e === "object" && e !== null && "code" in e && e.code === "40001") {
         try {
-          setC(await leer());
-        } catch {
-          /* Se conserva la última lectura. */
+          actualizar(await leer());
+          setEditor(null);
+          setError("Otra persona actualizó el catálogo. Revisá los cambios y volvé a intentarlo.");
+        } catch (lectura) {
+          setError(`No se pudo actualizar el catálogo. ${mensajeError(lectura)}`);
         }
+      } else {
+        setError(mensajeError(e));
       }
-      Err(errorTexto(e));
     } finally {
-      B(false);
+      guardando.current = false;
+      setBusy(false);
     }
   }
+
   return (
     <>
-      <nav>
-        <div className="wrap navin">
+      <nav className="barra">
+        <div className="wrap fila">
           <Marca />
-          <span className="navsep" />
-          <span className="adminlabel">Administración</span>
-          <span className="right mode">
-            <Monitor size={14} />
-            {db ? "Panel conectado" : "Demo local"}
-          </span>
-          {salir && (
-            <button onClick={salir}>
-              <LogOut size={14} />
-              Salir
-            </button>
-          )}
+          <div className="acciones">
+            <span className="conexion"><Monitor size={15} /> {db ? "Panel conectado" : "Demo local"}</span>
+            {salir && <button onClick={() => void salir().catch((e) => setError(mensajeError(e)))}>
+              <LogOut size={15} /> Salir
+            </button>}
+          </div>
         </div>
       </nav>
+
       <main className="wrap">
-        <section className="hero">
-          <div>
-            <div className="over">
-              <span /> FRATRESPIXEL
-            </div>
-            <h1>
-              Catálogo de juego<span>.</span>
-            </h1>
-            <p>Administrá las categorías, retos y castigos de UnShotsito.</p>
-          </div>
-          <div className="arte" aria-hidden="true">
-            <b className="tarjeta una">
-              <Zap />
-            </b>
-            <b className="tarjeta dos">
-              <Dices />
-            </b>
-            <i>✦</i>
-          </div>
-        </section>
+        <h1>Catálogo de juego</h1>
         <div className="layout">
-          <aside>
-            <header>
-              <h2>
-                <LayoutGrid size={18} />
-                Categorías
-              </h2>
-              <em>{c.categorias.length}</em>
-            </header>
-            <button
-              className="addcat"
-              onClick={() =>
-                abrir({
-                  clase: "categoria",
-                  obj: {
-                    id: crypto.randomUUID(),
-                    nombre: "",
-                    activo: true,
-                    orden: 0,
-                  },
-                })
-              }
-            >
-              <Plus size={16} />
-              Nueva categoría
+          <aside className="panel lateral">
+            <h2><LayoutGrid size={18} /> Categorías <small>({categorias.length})</small></h2>
+            <button className="ancho" onClick={() => abrir({
+              clase: "categoria",
+              obj: { id: crypto.randomUUID(), nombre: "", activo: true, orden: 0 },
+            })}>
+              <Plus size={16} /> Nueva categoría
             </button>
-            <div className="catlist">
-              {c.categorias.map((x) => (
-                <button
-                  key={x.id}
-                  className={x.id === cat?.id ? "selected" : ""}
-                  aria-pressed={x.id === cat?.id}
-                  onClick={() => seleccionar(x.id)}
-                >
-                  <Insignia nombre={x.nombre} />
-                  <strong>{x.nombre}</strong>
-                  {!x.activo && <small>Inactiva</small>}
-                  <ChevronRight size={16} />
+            <div className="categorias">
+              {categorias.map((cat) => {
+                const Icono = iconos[cat.nombre] ?? Layers3;
+                return (
+                  <button key={cat.id} aria-pressed={seleccion === cat.id}
+                    onClick={() => seleccionar(cat.id)}>
+                    <Icono size={17} />
+                    <span>{cat.nombre}</span>
+                    {!cat.activo && <small>Inactiva</small>}
+                  </button>
+                );
+              })}
+              <button aria-pressed={general} onClick={() => seleccionar(GENERAL)}>
+                <Layers3 size={17} /> Reglas generales
+              </button>
+            </div>
+            <select className="selector-movil" aria-label="Seleccionar categoría"
+              value={seleccion} onChange={(e) => seleccionar(e.target.value)}>
+              {categorias.map((cat) => <option key={cat.id} value={cat.id}>
+                {cat.nombre}{cat.activo ? "" : " · Inactiva"}
+              </option>)}
+              <option value={GENERAL}>Reglas generales</option>
+            </select>
+          </aside>
+
+          <section className="panel contenido">
+            <header className="fila">
+              <div>
+                <h2>{categoria?.nombre ?? "Reglas generales"}</h2>
+                {categoria && <small>
+                  {categoria.activo ? "Activa" : "Inactiva"} · Orden {indice + 1} de {categorias.length}
+                </small>}
+              </div>
+              {categoria && <button onClick={() => abrir({ clase: "categoria", obj: categoria })}>
+                <Pencil size={15} /> Editar categoría
+              </button>}
+            </header>
+
+            {categoria && <div className="acciones herramientas">
+              <button disabled={busy || indice === 0}
+                onClick={() => void guardarCambio("subir", categoria)}>
+                <ArrowUp size={15} /> Subir
+              </button>
+              <button disabled={busy || indice === categorias.length - 1}
+                onClick={() => void guardarCambio("bajar", categoria)}>
+                <ArrowDown size={15} /> Bajar
+              </button>
+              <button className="peligro" onClick={() => abrir({
+                clase: "borrar_categoria", obj: categoria,
+              })}><Trash2 size={15} /> Eliminar categoría</button>
+            </div>}
+
+            <div className="pestanas" role="group" aria-label="Tipo de consigna">
+              {tipos.map((valor) => (
+                <button key={valor} aria-pressed={tipo === valor}
+                  onClick={() => { setPestana(valor); limpiar(); }}>
+                  {etiquetas[valor].plural} ({contenidos.filter((x) => x.tipo === valor).length})
                 </button>
               ))}
             </div>
-            <select
-              className="mobile"
-              aria-label="Seleccionar categoría"
-              value={cat?.id || ""}
-              onChange={(e) => seleccionar(e.target.value)}
-            >
-              <option value="general">Reglas generales</option>
-              {c.categorias.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.nombre}
-                  {x.activo ? "" : " · Inactiva"}
-                </option>
-              ))}
-            </select>
-            <button
-              className={"globalnav " + (global ? "selected" : "")}
-              onClick={() => seleccionar("general")}
-            >
-              <Layers3 size={16} />
-              Reglas generales
-            </button>
-          </aside>
-          <section className="contenido">
-            {cat ? (
-              <>
-                <header className="cathead">
-                  <div>
-                    <small>
-                      {global ? "TODAS LAS CATEGORÍAS" : "CATEGORÍA"}
-                    </small>
-                    <h2>
-                      {global ? "Reglas generales" : cat.nombre}{" "}
-                      {!global && (
-                        <span
-                          className={"badge " + (cat.activo ? "on" : "off")}
-                        >
-                          ● {cat.activo ? "Activa" : "Inactiva"}
-                        </span>
-                      )}
-                    </h2>
+
+            <div className="fila">
+              <h3>{general && tipo === "castigo" ? "Castigos generales" : etiquetas[tipo].plural}</h3>
+              <button className="primario" onClick={() => abrir({
+                clase: "consigna",
+                obj: {
+                  id: crypto.randomUUID(), categoria: seleccion, tipo,
+                  texto: "", activo: true,
+                },
+              })}><Plus size={16} /> Agregar {etiquetas[tipo].singular}</button>
+            </div>
+
+            <section className="filtros" aria-label="Filtros de la lista">
+              <label>Buscar en esta lista
+                <span className="buscador">
+                  <Search size={17} aria-hidden="true" />
+                  <input type="search" value={busqueda} placeholder="Palabra o frase…"
+                    onChange={(e) => setBusqueda(e.target.value)} />
+                </span>
+              </label>
+              <label>Estado
+                <select value={estado} onChange={(e) => setEstado(e.target.value as Estado)}>
+                  <option value="todos">Todos los estados</option>
+                  <option value="activos">Activos</option>
+                  <option value="inactivos">Inactivos</option>
+                </select>
+              </label>
+              <button disabled={!busqueda && estado === "todos"} onClick={limpiar}>Limpiar</button>
+            </section>
+
+            <small className="contador" role="status">
+              {palabras.length || estado !== "todos"
+                ? `Mostrando ${filtradas.length} de ${cantidad(lista.length, "consigna")}`
+                : cantidad(lista.length, "consigna")}
+            </small>
+
+            <div className="lista">
+              {filtradas.map((item) => (
+                <article key={item.id}>
+                  <div className="texto-consigna">
+                    {item.texto.split(/(\{jugador\}|\{otroJugador\}|\bname\b)/gi)
+                      .map((parte, i) => i % 2 ? <mark key={i}>{parte}</mark> : parte)}
                   </div>
-                  {!global && (
-                    <button
-                      onClick={() => abrir({ clase: "categoria", obj: cat })}
-                    >
-                      <Pencil size={14} />
-                      Editar categoría
-                    </button>
-                  )}
-                </header>
-                {!global && (
-                  <div className="tools">
-                    <span>
-                      Orden {c.categorias.indexOf(cat) + 1} de{" "}
-                      {c.categorias.length}
+                  <div className="acciones">
+                    <span className={`estado ${item.activo ? "activo" : ""}`}>
+                      {item.activo ? "Activo" : "Inactivo"}
                     </span>
-                    <button
-                      disabled={busy || cat === c.categorias[0]}
-                      onClick={() => save("subir", cat)}
-                    >
-                      <ArrowUp />
-                      Subir
+                    {item.turnos != null && <small>{cantidad(item.turnos, "turno")}</small>}
+                    <button onClick={() => abrir({ clase: "consigna", obj: item })}>
+                      <Pencil size={14} /> Editar
                     </button>
-                    <button
-                      disabled={busy || cat === c.categorias.at(-1)}
-                      onClick={() => save("bajar", cat)}
-                    >
-                      <ArrowDown />
-                      Bajar
-                    </button>
-                    <button
-                      className="delcat"
-                      onClick={() =>
-                        abrir({ clase: "borrar_categoria", obj: cat })
-                      }
-                    >
-                      <Trash2 />
-                      Eliminar categoría
+                    <button className="peligro"
+                      onClick={() => abrir({ clase: "borrar_consigna", obj: item })}>
+                      <Trash2 size={14} /> Eliminar
                     </button>
                   </div>
-                )}
-                <div className="tabs">
-                  {(global
-                    ? (["especial", "castigo"] as const)
-                    : (["reto", "castigo"] as const)
-                  ).map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={tipo === t}
-                      className={tipo === t ? "current" : ""}
-                      onClick={() => {
-                        P(t);
-                        Q("");
-                        F("todos");
-                      }}
-                    >
-                      {t === "reto" ? <Zap size={17} /> : <Flame size={17} />}{" "}
-                      {t === "especial"
-                        ? "Especiales"
-                        : t === "reto"
-                          ? "Retos"
-                          : "Castigos"}{" "}
-                      <em>{contenidos.filter((x) => x.tipo === t).length}</em>
-                    </button>
-                  ))}
-                </div>
-                <div className="panelbody">
-                  <div className="listhead">
-                    <h3>
-                      {global
-                        ? tipo === "especial"
-                          ? "Retos especiales"
-                          : "Castigos generales"
-                        : (tipo === "reto" ? "Retos de " : "Castigos de ") +
-                          cat.nombre}
-                    </h3>
-                    <button className="primary" onClick={nuevo}>
-                      <Plus size={16} />
-                      Agregar {rows.length ? "" : "primer "}
-                      {tipo}
-                    </button>
-                  </div>
-                  <div className="filtros">
-                    <label>
-                      <Search size={17} />
-                      <input
-                        aria-label="Buscar consigna"
-                        placeholder={"Buscar " + tipo + "…"}
-                        value={q}
-                        onChange={(e) => Q(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <SlidersHorizontal size={15} />
-                      <select
-                        aria-label="Filtrar por estado"
-                        value={estado}
-                        onChange={(e) => F(e.target.value)}
-                      >
-                        <option value="todos">Todos los estados</option>
-                        <option value="activos">Activos</option>
-                        <option value="inactivos">Inactivos</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div className="rows">
-                    {filtradas.map((x) => (
-                      <article key={x.id}>
-                        <div className="rowicon">
-                          {tipo === "reto" ? (
-                            <Zap size={18} />
-                          ) : (
-                            <Flame size={18} />
-                          )}
-                        </div>
-                        <div className="rowbody">
-                          <p>
-                            {x.texto
-                              .split(/(\{(?:jugador|otroJugador)\})/g)
-                              .map((s, i) =>
-                                s.startsWith("{") ? (
-                                  <mark key={i}>{s}</mark>
-                                ) : (
-                                  s
-                                ),
-                              )}
-                          </p>
-                          <div className="rowmeta">
-                            {x.turnos && (
-                              <span className="badge off">
-                                {cantidad(x.turnos, "turno")}
-                              </span>
-                            )}
-                            <span
-                              className={"badge " + (x.activo ? "on" : "off")}
-                            >
-                              ● {x.activo ? "Activo" : "Inactivo"}
-                            </span>
-                            <button
-                              onClick={() =>
-                                abrir({ clase: "consigna", obj: x })
-                              }
-                            >
-                              <Pencil />
-                              Editar
-                            </button>
-                            <button
-                              onClick={() =>
-                                abrir({ clase: "borrar_consigna", obj: x })
-                              }
-                            >
-                              <Trash2 />
-                              Eliminar
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {!filtradas.length && (
-                    <p className="empty">
-                      {rows.length
-                        ? "Ninguna consigna coincide con los filtros."
-                        : "Esta categoría todavía no tiene " + tipo + "s."}
-                    </p>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="empty">
-                Creá tu primera categoría para cargar consignas.
-              </p>
-            )}
+                </article>
+              ))}
+              {filtradas.length === 0 && <p className="vacio">
+                {lista.length ? "Ninguna consigna coincide con los filtros." : "Todavía no hay consignas en esta lista."}
+              </p>}
+            </div>
           </section>
         </div>
-        <div className="footbrand">
-          <Dices size={15} />
-          UnShotsito <span>por FratresPixel</span>
-        </div>
       </main>
-      {mensaje && (
-        <div role="status" className="toast">
-          <Check size={16} />
-          {mensaje}
-          <button aria-label="Cerrar aviso" onClick={() => M("")}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
-      {error && !editor && (
-        <div role="alert" className="toast error">
-          {error}
-          <button onClick={() => Err("")}>Cerrar</button>
-        </div>
-      )}
-      {editor && (
-        <Formulario
-          editor={editor}
-          c={c}
-          busy={busy}
-          cerrar={() => {
-            E(null);
-            Err("");
-          }}
-          onSave={save}
-          error={error}
-        />
-      )}
+
+      {mensaje && <div className="aviso" role="status">
+        <Check size={16} /> {mensaje}
+        <button aria-label="Cerrar aviso" onClick={() => setMensaje("")}><X size={15} /></button>
+      </div>}
+      {error && !editor && <div className="aviso error" role="alert">
+        {error}<button onClick={() => setError("")}>Cerrar</button>
+      </div>}
+      {editor && <Formulario editor={editor} catalogo={catalogo}
+        busy={busy} error={error} guardarCambio={guardarCambio}
+        cerrar={() => { setEditor(null); setError(""); }} />}
     </>
   );
 }
+
 function App() {
-  const [auth, setAuth] = useState<string | null | undefined>(
-      db ? undefined : "demo",
-    ),
-    [c, C] = useState<Catalogo | null>(null),
-    [error, Err] = useState(""),
-    [busy, B] = useState(false),
-    [intento, R] = useState(0);
+  const [auth, setAuth] = useState<string | null | undefined>(db ? undefined : "demo");
+  const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [intento, setIntento] = useState(0);
+
   useEffect(() => {
     if (!db) return;
-    const { data } = db.auth.onAuthStateChange((_e, s) => {
-      setAuth(s?.user.id ?? null);
+    const { data } = db.auth.onAuthStateChange((_evento, sesion) => {
+      setAuth(sesion?.user.id ?? null);
     });
     return () => data.subscription.unsubscribe();
   }, []);
+
   useEffect(() => {
-    let vivo = true;
-    C(null);
-    Err("");
-    if (auth && !incompleto)
-      leer()
-        .then((v) => {
-          if (vivo) C(v);
-        })
-        .catch((e) => {
-          if (vivo) Err(errorTexto(e));
-        });
-    return () => {
-      vivo = false;
-    };
-  }, [auth, intento]);
-  async function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    B(true);
-    Err("");
-    try {
-      const { error } = await db!.auth.signInWithPassword({
-        email: String(form.get("email")),
-        password: String(form.get("password")),
+    let vigente = true;
+    setCatalogo(null);
+    setError("");
+    if (auth && !incompleto) {
+      leer().then((datos) => {
+        if (vigente) setCatalogo(datos);
+      }).catch((e) => {
+        if (vigente) setError(mensajeError(e));
       });
-      if (error) throw error;
+    }
+    return () => { vigente = false; };
+  }, [auth, intento]);
+
+  async function login(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (!db || busy) return;
+    const datos = new FormData(evento.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const resultado = await db.auth.signInWithPassword({
+        email: String(datos.get("email")).trim(),
+        password: String(datos.get("password")),
+      });
+      if (resultado.error) throw resultado.error;
     } catch (e) {
-      Err(errorTexto(e));
+      setError(mensajeError(e));
     } finally {
-      B(false);
+      setBusy(false);
     }
   }
-  const salir = async () => {
-    const r = await db!.auth.signOut({ scope: "local" });
-    if (r.error) Err(r.error.message);
-  };
-  if (c && auth)
-    return <Panel key={auth} c={c} setC={C} salir={db ? salir : undefined} />;
+
+  async function salir() {
+    if (!db) return;
+    const resultado = await db.auth.signOut({ scope: "local" });
+    if (resultado.error) throw resultado.error;
+  }
+
+  if (catalogo && auth) {
+    return <Panel key={auth} catalogo={catalogo} actualizar={setCatalogo}
+      salir={db ? salir : undefined} />;
+  }
+
   return (
-    <section className="auth">
+    <main className="acceso panel">
       <Marca />
       {incompleto ? (
         <p>Completá ambas variables de Supabase y volvé a compilar el panel.</p>
       ) : auth === null ? (
         <form onSubmit={login}>
           <h1>Ingresar al panel</h1>
-          <label>
-            Correo
+          <label>Correo
             <input name="email" type="email" autoComplete="username" required />
           </label>
-          <label>
-            Contraseña
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
+          <label>Contraseña
+            <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          <button className="primary" disabled={busy}>
-            Ingresar
-          </button>
+          <button className="primario" disabled={busy}>{busy ? "Ingresando…" : "Ingresar"}</button>
         </form>
-      ) : (
-        !error && <p>Cargando catálogo…</p>
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {auth && error && (
-        <>
-          <button onClick={() => R(intento + 1)}>Reintentar</button>
-          {db && <button onClick={salir}>Cerrar sesión</button>}
-        </>
-      )}
-    </section>
+      ) : !error && <p role="status">Cargando catálogo…</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {auth && error && <div className="acciones">
+        <button onClick={() => setIntento((valor) => valor + 1)}>Reintentar</button>
+        {db && <button onClick={() => void salir().catch((e) => setError(mensajeError(e)))}>
+          Cerrar sesión
+        </button>}
+      </div>}
+    </main>
   );
 }
+
 createRoot(document.getElementById("root")!).render(<App />);

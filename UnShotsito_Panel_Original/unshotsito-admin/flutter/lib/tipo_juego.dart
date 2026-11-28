@@ -3,7 +3,7 @@ import 'catalogo.dart';
 import 'control_retos.dart';
 
 class TipoJuego extends StatefulWidget {
-  const TipoJuego({super.key, required this.alElegir});
+  const TipoJuego({required this.alElegir, super.key});
   final void Function(ControlRetos) alElegir;
   @override
   State<TipoJuego> createState() => _TipoJuegoState();
