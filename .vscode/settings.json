@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/dev/Pr Flutter/un_shotsito/windows"
+    "cmake.sourceDirectory": "C:/dev/Pr Flutter/un_shotsito/windows",
+    "java.configuration.updateBuildConfiguration": "interactive"
 }
