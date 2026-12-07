@@ -12,7 +12,7 @@ import '../widgets/modal_reto_completado.dart';
 import '../widgets/modal_reto_especial.dart';
 import '../widgets/control_estadisticas_retos.dart';
 import '../widgets/panel_estadisticas_retos.dart';
-import '../widgets/tarjeta_reto.dart';
+import '../widgets/medidas_tarjeta.dart';
 
 class PantallaReto extends StatefulWidget {
   const PantallaReto({
@@ -573,45 +573,15 @@ class _PantallaRetoState extends State<PantallaReto>
               ),
               SizedBox(width: pantallaPequena ? 10 : 13),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.tipo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: AppColors.textOnPrimary,
-                        fontSize: pantallaPequena ? 19 : 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: Text(
-                        mostrandoCastigo
-                            ? '$_nombreJugadorActual · Castigo'
-                            : retoEspecialPendiente != null
-                            ? '$_nombreJugadorActual · Reto especial'
-                            : '$_nombreJugadorActual · Turno ${contadorTurnos + 1}',
-                        key: ValueKey(
-                          '$mostrandoCastigo-'
-                          '${retoEspecialPendiente != null}-'
-                          '$contadorTurnos-$_turnoActual',
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textOnPrimary.withValues(
-                            alpha: 0.80,
-                          ),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  widget.tipo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.textOnPrimary,
+                    fontSize: pantallaPequena ? 19 : 22,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -656,12 +626,10 @@ class _PantallaRetoState extends State<PantallaReto>
                         Center(
                           child: _TarjetaGiratoria(
                             animation: _giroAnimation,
-                            frente: TarjetaReto(
+                            frente: _TarjetaReto(
                               textoReto: textoReto,
                               retoEspecial: retoEspecialPendiente,
                               fadeAnimation: _fadeAnimation,
-                              estadisticas: _controlEstadisticas,
-                              turnoActual: _turnoActual,
                             ),
                             reverso: _TarjetaCastigo(
                               textoCastigo: textoCastigo,
@@ -1298,6 +1266,235 @@ class _BotonParticipantes extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TarjetaReto extends StatelessWidget {
+  const _TarjetaReto({
+    required this.textoReto,
+    required this.fadeAnimation,
+    this.retoEspecial,
+  });
+
+  final String textoReto;
+  final RetoEspecial? retoEspecial;
+  final Animation<double> fadeAnimation;
+
+  bool get _esEspecial => retoEspecial != null;
+
+  String get _textoVisible {
+    final texto = _esEspecial ? retoEspecial!.descripcion : textoReto;
+    return texto.trim().isEmpty ? 'Preparando el reto...' : texto;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: fadeAnimation,
+      child: LayoutBuilder(
+        builder: (context, limites) {
+          final medidas = MedidasTarjeta.desde(
+            maxWidth: limites.maxWidth,
+            maxHeight: limites.maxHeight,
+          );
+
+          return Center(
+            child: SizedBox(
+              width: medidas.ancho,
+              height: medidas.alto,
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: _decoracionTarjeta(),
+                child: Stack(
+                  children: [
+                    if (_esEspecial) const _FondoEspecial(),
+                    _LineaSuperior(esEspecial: _esEspecial),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        medidas.padding,
+                        medidas.padding + 4,
+                        medidas.padding,
+                        medidas.padding,
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: SingleChildScrollView(
+                                child: Text(
+                                  _textoVisible,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontSize: medidas.pantallaBaja ? 20 : 23,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: medidas.pantallaBaja ? 12 : 18),
+                          _PieReto(
+                            retoEspecial: retoEspecial,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  BoxDecoration _decoracionTarjeta() {
+    return BoxDecoration(
+      color: AppColors.surfaceElevated,
+      borderRadius: BorderRadius.circular(AppSizes.radiusExtraLarge),
+      border: Border.all(
+        color: _esEspecial
+            ? AppColors.primary.withValues(alpha: 0.30)
+            : AppColors.border,
+        width: _esEspecial ? 1.4 : 1,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: _esEspecial
+              ? AppColors.primary.withValues(alpha: 0.18)
+              : AppColors.shadow,
+          blurRadius: _esEspecial ? 26 : 20,
+          spreadRadius: _esEspecial ? 1 : 0,
+          offset: const Offset(0, 12),
+        ),
+      ],
+    );
+  }
+}
+
+class _PieReto extends StatelessWidget {
+  const _PieReto({
+    required this.retoEspecial,
+  });
+
+  final RetoEspecial? retoEspecial;
+
+  @override
+  Widget build(BuildContext context) {
+    if (retoEspecial == null) {
+      return const _EtiquetaPie(texto: 'Decide si cumpliste el reto');
+    }
+
+    final turnos = retoEspecial!.turnosTotales < 0
+        ? 0
+        : retoEspecial!.turnosTotales;
+    return _EtiquetaPie(
+      texto: 'Duración: $turnos ${turnos == 1 ? 'turno' : 'turnos'}',
+      advertencia: true,
+      anchoCompleto: true,
+    );
+  }
+}
+
+class _EtiquetaPie extends StatelessWidget {
+  const _EtiquetaPie({
+    required this.texto,
+    this.advertencia = false,
+    this.anchoCompleto = false,
+  });
+
+  final String texto;
+  final bool advertencia;
+  final bool anchoCompleto;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: anchoCompleto ? double.infinity : null,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: advertencia
+            ? AppColors.warningBackground
+            : AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+        border: advertencia
+            ? Border.all(color: AppColors.warning.withValues(alpha: 0.18))
+            : null,
+      ),
+      child: Text(
+        texto,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: AppColors.textSecondary,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _LineaSuperior extends StatelessWidget {
+  const _LineaSuperior({required this.esEspecial});
+
+  final bool esEspecial;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        height: esEspecial ? 7 : 5,
+        decoration: const BoxDecoration(gradient: AppColors.mainGradient),
+      ),
+    );
+  }
+}
+
+class _FondoEspecial extends StatelessWidget {
+  const _FondoEspecial();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          top: -48,
+          right: -38,
+          child: _CirculoDecorativo(
+            tamano: 155,
+            color: AppColors.primary.withValues(alpha: 0.06),
+          ),
+        ),
+        Positioned(
+          bottom: -58,
+          left: -45,
+          child: _CirculoDecorativo(
+            tamano: 175,
+            color: AppColors.secondary.withValues(alpha: 0.05),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CirculoDecorativo extends StatelessWidget {
+  const _CirculoDecorativo({required this.tamano, required this.color});
+
+  final double tamano;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: tamano,
+      height: tamano,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
