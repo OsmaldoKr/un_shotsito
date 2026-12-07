@@ -346,7 +346,7 @@ function Panel({ catalogo, actualizar, salir }: {
                 );
               })}
               <button aria-pressed={general} onClick={() => seleccionar(GENERAL)}>
-                <Layers3 size={17} /> Reglas generales
+                <Layers3 size={17} /> Retos Especiales
               </button>
             </div>
             <select className="selector-movil" aria-label="Seleccionar categoría"
@@ -354,14 +354,14 @@ function Panel({ catalogo, actualizar, salir }: {
               {categorias.map((cat) => <option key={cat.id} value={cat.id}>
                 {cat.nombre}{cat.activo ? "" : " · Inactiva"}
               </option>)}
-              <option value={GENERAL}>Reglas generales</option>
+              <option value={GENERAL}>Retos Especiales</option>
             </select>
           </aside>
 
           <section className="panel contenido">
             <header className="fila">
               <div>
-                <h2>{categoria?.nombre ?? "Reglas generales"}</h2>
+                <h2>{categoria?.nombre ?? "Retos Especiales"}</h2>
                 {categoria && <small>
                   {categoria.activo ? "Activa" : "Inactiva"} · Orden {indice + 1} de {categorias.length}
                 </small>}
